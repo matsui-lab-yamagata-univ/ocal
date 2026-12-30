@@ -502,7 +502,7 @@ class Ocal:
                 f"MO={mo_indices[orb]}",
                 fchk_name,
                 cube_name,
-                "-2",
+                "-3",
                 "h",
             ]
             print(f"> {' '.join(command)}")

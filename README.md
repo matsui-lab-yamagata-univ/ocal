@@ -19,20 +19,20 @@ The OTF quantifies how much of a frontier orbital spills out of the molecular va
 The OTF is the integral of the squared absolute value of the wavefunction over the region **outside** the van der Waals radii of the atoms:
 
 ```math
-\mathrm{OTF} = \int_{\mathbf{r} \notin V_\mathrm{vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
+\mathrm{OTF} = \int_{\text{out of vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
 ```
 
 The participation ratio `PR` (in Å³) and the PR/V are defined as
 
 ```math
-\mathrm{PR} = \frac{\left(\int |\psi(\mathbf{r})|^2 \, d\mathbf{r}\right)^2}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
+\mathrm{PR} = \frac{1}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
 \qquad
 \mathrm{PR/V} = \frac{\mathrm{PR}}{V}
 ```
 
 where
 
-- `ψ` is the normalized molecular orbital,
+- `ψ` is the normalized molecular orbital ($`\int |\psi(\mathbf{r})|^2 \, d\mathbf{r} = 1`$),
 - `V_vdW` is the union of the van der Waals spheres of all atoms (a point lies outside it when its distance to every atom exceeds that atom's van der Waals radius), and
 - `V` is the volume of `V_vdW`.
 
@@ -161,10 +161,10 @@ ocal xxx_LUMO.cube -s
 -----------------------------------------------------------------------------------
  orbital               OTF           PR/V       PR(Å³)        V(Å³)    density_sum
 -----------------------------------------------------------------------------------
- NLUMO        0.0276865261   0.1736069229    47.359969   272.800000   1.0000249449
- LUMO         0.0273449721   0.1708050014    46.595604   272.800000   0.9999917497
- HOMO         0.0240639347   0.1545847566    42.170722   272.800000   0.9999913246
- NHOMO        0.0259225568   0.1807090746    49.297436   272.800000   1.0000218010
+ NLUMO        0.0276205399   0.1736319677    47.366801   272.800000   1.0000059299
+ LUMO         0.0271919243   0.1708718923    46.613852   272.800000   1.0000059711
+ HOMO         0.0239657755   0.1546485243    42.188117   272.800000   1.0000059486
+ NHOMO        0.0258890899   0.1807320850    49.303713   272.800000   1.0000059355
 -----------------------------------------------------------------------------------
 ```
 
@@ -172,7 +172,7 @@ ocal xxx_LUMO.cube -s
 - **`PR/V`**: the participation ratio divided by the molecular volume (dimensionless).
 - **`PR(Å³)`**: the participation ratio itself, i.e. the volume the orbital effectively occupies.
 - **`V(Å³)`**: the union volume of the van der Waals spheres of all atoms, integrated on a cubic grid with a fixed spacing of 0.2 Å. In the four-orbital run the volume computed for the first orbital is reused for the remaining three, since they describe the same molecule.
-- **`density_sum`**: the total normalized density integrated over the whole cube grid. It should be close to `1.0`; a value far from unity indicates that the cube grid is too small or too coarse to contain the orbital, and the OTF, PR, and PR/V from that cube should not be trusted.
+- **`density_sum`**: the total normalized density integrated over the whole cube grid. It should be close to `1.0`; a value far from unity indicates that the cube grid is too small or too coarse to contain the orbital, and the OTF, PR, and PR/V from that cube should not be trusted. A value close to `1.0` does not by itself guarantee an accurate PR: with a coarse grid (e.g. `cubegen`'s `-2`), PR can be off by several percent even when `density_sum` is nearly `1.0`.
 
 When the input is a single `.cube` file, the row is labelled with the cube file stem instead of an orbital name.
 
@@ -201,7 +201,7 @@ The MO indices passed to `cubegen` are derived from the number of alpha electron
 1. **Calculation Time**: Almost all of the runtime is the Gaussian geometry optimization; it grows quickly with the number of atoms.
 2. **Memory Usage**: Ensure sufficient memory for large molecules (`-m`).
 3. **Gaussian Installation**: Gaussian 16 is required. `formchk` and `cubegen` ship with Gaussian and must also be callable.
-4. **Cube Grid**: The cube files are generated with `cubegen`'s `-2` (fine) grid and header option `h`. Always check `density_sum` before using an OTF or PR value.
+4. **Cube Grid**: The cube files are generated with `cubegen`'s `-3` (medium, 6 points/Bohr) grid and header option `h`. Always check `density_sum` before using an OTF or PR value.
 5. **Molecular Volume**: `V` is a grid approximation of the union of hard van der Waals spheres; the grid spacing is fixed to 0.2 Å so that the supplementary PR/V values are always obtained under the same discretization.
 
 ## Troubleshooting

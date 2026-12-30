@@ -464,8 +464,8 @@ def _pr_from_data(
     """
     Compute PR/V, PR, and vdW volume from parsed cube data.
 
-    Uses the normalization-invariant form
-    ``pr_ang3 = dV_ang3 * (Σ p_i)² / Σ p_i²``.
+    Assumes a normalized orbital (``Σ p_i = 1``), so that
+    ``pr_ang3 = dV_ang3 / Σ p_i²``. No renormalization is applied.
 
     Parameters
     ----------
@@ -489,11 +489,10 @@ def _pr_from_data(
         If ``Σ p_i²`` is non-positive, a provided volume is invalid, or a
         result is non-finite / non-positive.
     """
-    density_sum = float(np.sum(data.norm_voxel_val))
     denom = float(np.sum(data.norm_voxel_val**2))
     if not (denom > 0.0):
         raise ValueError(f"{cube_path}: Σ p_i² must be > 0, got {denom}")
-    pr_ang3 = data.voxel_volume_ang3 * density_sum**2 / denom
+    pr_ang3 = data.voxel_volume_ang3 / denom
 
     if vdw_volume_ang3 is not None:
         if not (math.isfinite(vdw_volume_ang3) and vdw_volume_ang3 > 0.0):
