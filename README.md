@@ -161,10 +161,10 @@ ocal xxx_LUMO.cube -s
 -----------------------------------------------------------------------------------
  orbital               OTF           PR/V       PR(Å³)        V(Å³)    density_sum
 -----------------------------------------------------------------------------------
- NLUMO        0.0276865261   0.1736069229    47.359969   272.800000   1.0000249449
- LUMO         0.0273449721   0.1708050014    46.595604   272.800000   0.9999917497
- HOMO         0.0240639347   0.1545847566    42.170722   272.800000   0.9999913246
- NHOMO        0.0259225568   0.1807090746    49.297436   272.800000   1.0000218010
+ NLUMO        0.0276205399   0.1736319677    47.366801   272.800000   1.0000059299
+ LUMO         0.0271919243   0.1708718923    46.613852   272.800000   1.0000059711
+ HOMO         0.0239657755   0.1546485243    42.188117   272.800000   1.0000059486
+ NHOMO        0.0258890899   0.1807320850    49.303713   272.800000   1.0000059355
 -----------------------------------------------------------------------------------
 ```
 
@@ -172,7 +172,7 @@ ocal xxx_LUMO.cube -s
 - **`PR/V`**: the participation ratio divided by the molecular volume (dimensionless).
 - **`PR(Å³)`**: the participation ratio itself, i.e. the volume the orbital effectively occupies.
 - **`V(Å³)`**: the union volume of the van der Waals spheres of all atoms, integrated on a cubic grid with a fixed spacing of 0.2 Å. In the four-orbital run the volume computed for the first orbital is reused for the remaining three, since they describe the same molecule.
-- **`density_sum`**: the total normalized density integrated over the whole cube grid. It should be close to `1.0`; a value far from unity indicates that the cube grid is too small or too coarse to contain the orbital, and the OTF, PR, and PR/V from that cube should not be trusted.
+- **`density_sum`**: the total normalized density integrated over the whole cube grid. It should be close to `1.0`; a value far from unity indicates that the cube grid is too small or too coarse to contain the orbital, and the OTF, PR, and PR/V from that cube should not be trusted. A value close to `1.0` does not by itself guarantee an accurate PR: with a coarse grid (e.g. `cubegen`'s `-2`), PR can be off by several percent even when `density_sum` is nearly `1.0`.
 
 When the input is a single `.cube` file, the row is labelled with the cube file stem instead of an orbital name.
 
