@@ -19,20 +19,20 @@ The OTF quantifies how much of a frontier orbital spills out of the molecular va
 The OTF is the integral of the squared absolute value of the wavefunction over the region **outside** the van der Waals radii of the atoms:
 
 ```math
-\mathrm{OTF} = \int_{\mathbf{r} \notin V_\mathrm{vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
+\mathrm{OTF} = \int_{\text{out of vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
 ```
 
 The participation ratio `PR` (in Å³) and the PR/V are defined as
 
 ```math
-\mathrm{PR} = \frac{\left(\int |\psi(\mathbf{r})|^2 \, d\mathbf{r}\right)^2}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
+\mathrm{PR} = \frac{1}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
 \qquad
 \mathrm{PR/V} = \frac{\mathrm{PR}}{V}
 ```
 
 where
 
-- `ψ` is the normalized molecular orbital,
+- `ψ` is the normalized molecular orbital ($`\int |\psi(\mathbf{r})|^2 \, d\mathbf{r} = 1`$),
 - `V_vdW` is the union of the van der Waals spheres of all atoms (a point lies outside it when its distance to every atom exceeds that atom's van der Waals radius), and
 - `V` is the volume of `V_vdW`.
 
@@ -201,7 +201,7 @@ The MO indices passed to `cubegen` are derived from the number of alpha electron
 1. **Calculation Time**: Almost all of the runtime is the Gaussian geometry optimization; it grows quickly with the number of atoms.
 2. **Memory Usage**: Ensure sufficient memory for large molecules (`-m`).
 3. **Gaussian Installation**: Gaussian 16 is required. `formchk` and `cubegen` ship with Gaussian and must also be callable.
-4. **Cube Grid**: The cube files are generated with `cubegen`'s `-2` (fine) grid and header option `h`. Always check `density_sum` before using an OTF or PR value.
+4. **Cube Grid**: The cube files are generated with `cubegen`'s `-3` (medium, 6 points/Bohr) grid and header option `h`. Always check `density_sum` before using an OTF or PR value.
 5. **Molecular Volume**: `V` is a grid approximation of the union of hard van der Waals spheres; the grid spacing is fixed to 0.2 Å so that the supplementary PR/V values are always obtained under the same discretization.
 
 ## Troubleshooting

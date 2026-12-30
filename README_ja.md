@@ -19,20 +19,20 @@ OTF は、フロンティア軌道がどれだけ分子のファンデルワー�
 OTF は、各原子のファンデルワールス半径より**外側**の領域で波動関数の絶対値の二乗を積分した値です。
 
 ```math
-\mathrm{OTF} = \int_{\mathbf{r} \notin V_\mathrm{vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
+\mathrm{OTF} = \int_{\text{out of vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
 ```
 
 participation ratio `PR`（単位 Å³）と PR/V は次のように定義されます。
 
 ```math
-\mathrm{PR} = \frac{\left(\int |\psi(\mathbf{r})|^2 \, d\mathbf{r}\right)^2}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
+\mathrm{PR} = \frac{1}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
 \qquad
 \mathrm{PR/V} = \frac{\mathrm{PR}}{V}
 ```
 
 ここで、
 
-- `ψ` は規格化された分子軌道
+- `ψ` は規格化された分子軌道（$`\int |\psi(\mathbf{r})|^2 \, d\mathbf{r} = 1`$）
 - `V_vdW` は全原子のファンデルワールス球の和集合（すべての原子について、原子からの距離がその原子のファンデルワールス半径を超える点が外側）
 - `V` は `V_vdW` の体積
 
@@ -203,7 +203,7 @@ ocal xxx_LUMO.cube -s
 1. **計算時間**: 実行時間のほとんどは Gaussian の構造最適化であり、原子数の増加に伴って急激に増大します。
 2. **メモリ使用量**: 大きな分子には十分なメモリを確保してください（`-m`）。
 3. **Gaussian のインストール**: Gaussian 16 が必要です。Gaussian に同梱される `formchk` と `cubegen` も実行可能である必要があります。
-4. **cube グリッド**: cube ファイルは `cubegen` の `-2`（fine）グリッドとヘッダーオプション `h` で生成されます。OTF・PR の値を使う前に必ず `density_sum` を確認してください。
+4. **cube グリッド**: cube ファイルは `cubegen` の `-3`（medium、6 点/bohr）グリッドとヘッダーオプション `h` で生成されます。OTF・PR の値を使う前に必ず `density_sum` を確認してください。
 5. **分子体積**: `V` は剛体ファンデルワールス球の和集合を格子で近似したもので、補助量 PR/V が常に同じ離散化条件で得られるよう、格子間隔は 0.2 Å に固定されています。
 
 ## トラブルシューティング

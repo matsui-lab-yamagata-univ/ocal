@@ -33,19 +33,20 @@ The OTF is the integral of the squared absolute value of the wavefunction over t
 
 .. math::
 
-   \mathrm{OTF} = \int_{\mathbf{r} \notin V_\mathrm{vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
+   \mathrm{OTF} = \int_{\text{out of vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
 
 The participation ratio PR (in Å³) and the PR/V are defined as
 
 .. math::
 
-   \mathrm{PR} = \frac{\left(\int |\psi(\mathbf{r})|^2 \, d\mathbf{r}\right)^2}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
+   \mathrm{PR} = \frac{1}{\int |\psi(\mathbf{r})|^4 \, d\mathbf{r}},
    \qquad
    \mathrm{PR/V} = \frac{\mathrm{PR}}{V}
 
 where
 
-* :math:`\psi` is the normalized molecular orbital,
+* :math:`\psi` is the normalized molecular orbital
+  (:math:`\int |\psi(\mathbf{r})|^2 \, d\mathbf{r} = 1`),
 * :math:`V_\mathrm{vdW}` is the union of the van der Waals spheres of all atoms (a point
   lies outside it when its distance to every atom exceeds that atom's van der Waals
   radius), and
