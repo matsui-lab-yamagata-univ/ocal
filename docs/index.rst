@@ -8,10 +8,10 @@ Overview
 --------
 
 Starting from a molecular or crystal structure file, ``ocal`` generates a Gaussian
-input, runs a geometry optimization, converts the checkpoint file, and generates
-molecular-orbital cube files for the four frontier orbitals (NLUMO, LUMO, HOMO,
-NHOMO). It then computes the OTF and the PR for each orbital, together with the
-supplementary PR/V.
+input, runs a geometry optimization, and converts the checkpoint file. It then computes
+the OTF and the PR of the four frontier orbitals (NLUMO, LUMO, HOMO, NHOMO) from the fchk
+file, together with the supplementary PR/V. With ``--cube``, cube files of the
+four orbitals are also generated for visualization.
 
 The OTF quantifies how much of a frontier orbital spills out of the molecular van der
 Waals volume, i.e. how much of it is available for intermolecular overlap. PR has the
@@ -52,11 +52,13 @@ where
   radius), and
 * :math:`V` is the volume of :math:`V_\mathrm{vdW}`.
 
-The OTF is integrated on the uniform grid of the ``cubegen`` cube files. The PR is
-integrated on an atom-centered grid (Treutler–Ahlrichs radial grid, Lebedev angular grid,
-and Becke partitioning) from the orbitals in the fchk file, because :math:`|\psi|^4` has
-sharp peaks near the nuclei that a uniform grid does not resolve. The orbital is assumed
-to be normalized; PR is not renormalized.
+Both are integrated from the orbitals in the fchk file. For the OTF, rays are drawn from
+every atom in 2354 Lebedev directions, and points are placed only on the sections of each
+ray outside all van der Waals spheres. The PR is integrated on an atom-centered grid
+(Treutler–Ahlrichs radial grid and Lebedev angular grid), because :math:`|\psi|^4` has
+sharp peaks near the nuclei that a uniform grid does not resolve. The atoms are joined by
+Becke partitioning in both cases. The orbital is assumed to be normalized; OTF and PR are
+not renormalized.
 
 .. note::
 
@@ -74,7 +76,8 @@ Requirements
 * NumPy 2.0.2 or newer
 * Pandas 2.3.3 or newer
 * SciPy 1.15.0 or newer
-* Gaussian 16 (the ``g16``, ``formchk``, and ``cubegen`` executables must be on ``$PATH``)
+* Gaussian 16 (the ``g16`` and ``formchk`` executables must be on ``$PATH``; ``cubegen``
+  is needed only with ``--cube``)
 
 Installation
 ------------
@@ -102,7 +105,7 @@ Basic usage
 
    ocal <filename> [options]
 
-``ocal`` accepts three classes of input and enters the pipeline at the corresponding
+``ocal`` accepts two classes of input and enters the pipeline at the corresponding
 stage:
 
 .. list-table::
@@ -114,17 +117,13 @@ stage:
      - Pipeline stages executed
    * - Structure file
      - ``.gjf``, ``.com``, ``.xyz``, ``.mol``, ``.mol2``, ``.cif``
-     - gjf generation → Gaussian (Opt=Tight) → formchk → cubegen → OTF, PR
+     - gjf generation → Gaussian (Opt=Tight) → formchk → OTF, PR
    * - Formatted checkpoint
      - ``.fchk``
-     - cubegen → OTF, PR
-   * - Cube file
-     - ``.cube``
-     - OTF only (no PR)
+     - OTF, PR
 
-For ``.fchk`` and ``.cube`` input, ``-s, --skip-gaussian`` is required; conversely it
-is rejected for structure-file input. A ``.cube`` input must be a Gaussian ``cubegen``
-MO cube with a Bohr-unit, orthogonal grid; other grids are rejected.
+For ``.fchk`` input, ``-s, --skip-gaussian`` is required; conversely it is rejected for
+structure-file input. ``.cube`` files are no longer accepted as input.
 
 Options
 ~~~~~~~
@@ -145,9 +144,12 @@ Options
    * - ``-s, --skip-gaussian``
      - off
      - Skip the Gaussian calculation and reuse existing results.
+   * - ``--cube``
+     - off
+     - Also generate cube files of the four orbitals with ``cubegen`` for visualization.
    * - ``--debug``
      - off
-     - Also show ``norm_cube`` and ``norm_atomic`` in the result table.
+     - Also show ``norm_atomic`` in the result table.
 
 Examples
 ~~~~~~~~
@@ -162,9 +164,6 @@ Examples
 
    # Start from an existing Gaussian formatted checkpoint file
    ocal xxx.fchk -s
-
-   # Compute the OTF for a single cube file that already exists
-   ocal xxx_HOMO.cube -s
 
 The full usage manual, including the description of the generated files and
 troubleshooting notes, is available in the

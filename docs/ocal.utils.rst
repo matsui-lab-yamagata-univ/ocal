@@ -28,10 +28,10 @@ ocal.utils.cif\_reader module
    :show-inheritance:
    :undoc-members:
 
-ocal.utils.cube\_reader module
-------------------------------
+ocal.utils.element\_table module
+--------------------------------
 
-.. automodule:: ocal.utils.cube_reader
+.. automodule:: ocal.utils.element_table
    :members:
    :show-inheritance:
    :undoc-members:
@@ -56,6 +56,14 @@ ocal.utils.gjf\_maker module
 ----------------------------
 
 .. automodule:: ocal.utils.gjf_maker
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+ocal.utils.orbital\_tail\_fraction module
+-----------------------------------------
+
+.. automodule:: ocal.utils.orbital_tail_fraction
    :members:
    :show-inheritance:
    :undoc-members:
