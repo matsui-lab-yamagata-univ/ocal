@@ -10,14 +10,17 @@ Overview
 Starting from a molecular or crystal structure file, ``ocal`` generates a Gaussian
 input, runs a geometry optimization, and converts the checkpoint file. It then computes
 the OTF and the PR of the four frontier orbitals (NLUMO, LUMO, HOMO, NHOMO) from the fchk
-file, together with the supplementary PR/V. With ``--cube``, cube files of the
+file, as well as PR/V (PR divided by the molecular volume :math:`V`). With ``--cube``, cube files of the
 four orbitals are also generated for visualization.
 
-The OTF quantifies how much of a frontier orbital spills out of the molecular van der
-Waals volume, i.e. how much of it is available for intermolecular overlap. PR has the
-dimension of volume and expresses the volume the orbital effectively occupies, i.e.
-how widely the orbital is delocalized. As a supplementary quantity, ``ocal`` also reports
-the dimensionless PR/V, which normalizes PR by the molecular volume :math:`V`.
+The OTF quantifies how much of a molecular orbital extends outside the molecular van der
+Waals (vdW) radii. Because neighboring molecules can only approach each other to roughly
+the vdW radii, greater orbital extension outside the vdW radii is expected to lead to
+larger intermolecular orbital overlap.
+
+PR has the dimension of volume and expresses the volume the orbital effectively occupies
+(how widely the orbital is delocalized). ``ocal`` also reports the dimensionless PR/V,
+obtained by dividing PR by the molecular volume :math:`V`.
 
 .. raw:: html
 
@@ -29,13 +32,13 @@ Definitions
 ~~~~~~~~~~~
 
 The OTF is the integral of the squared absolute value of the wavefunction over the region
-**outside** the van der Waals radii of the atoms:
+outside the van der Waals radii of the atoms:
 
 .. math::
 
    \mathrm{OTF} = \int_{\text{out of vdW}} |\psi(\mathbf{r})|^2 \, d\mathbf{r}
 
-The participation ratio PR (in Å³) and the PR/V are defined as
+PR (in Å³) and PR/V are defined as
 
 .. math::
 
@@ -63,9 +66,9 @@ not renormalized.
 .. note::
 
    The molecule is always treated as a neutral closed-shell singlet (charge/spin fixed
-   to ``0 1``), and the functional and basis set are fixed to **B3LYP/6-31G(d,p)** so
+   to ``0 1``), and the functional and basis set are fixed to B3LYP/6-31G(d,p) so
    that OTF and PR values remain comparable with previously published results.
-   The molecular volume :math:`V` used for the supplementary PR/V is always integrated
+   The molecular volume :math:`V` used for PR/V is always integrated
    on a cubic grid with a fixed spacing of 0.2 Å, so that PR/V values remain comparable
    as well.
 
