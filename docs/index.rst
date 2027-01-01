@@ -52,6 +52,12 @@ where
   radius), and
 * :math:`V` is the volume of :math:`V_\mathrm{vdW}`.
 
+The OTF is integrated on the uniform grid of the ``cubegen`` cube files. The PR is
+integrated on an atom-centered grid (Treutler–Ahlrichs radial grid, Lebedev angular grid,
+and Becke partitioning) from the orbitals in the fchk file, because :math:`|\psi|^4` has
+sharp peaks near the nuclei that a uniform grid does not resolve. The orbital is assumed
+to be normalized; PR is not renormalized.
+
 .. note::
 
    The molecule is always treated as a neutral closed-shell singlet (charge/spin fixed
@@ -67,6 +73,7 @@ Requirements
 * Python 3.11 or newer
 * NumPy 2.0.2 or newer
 * Pandas 2.3.3 or newer
+* SciPy 1.15.0 or newer
 * Gaussian 16 (the ``g16``, ``formchk``, and ``cubegen`` executables must be on ``$PATH``)
 
 Installation
@@ -79,7 +86,7 @@ command name are both ``ocal``):
 
    pip install yu-ocal
 
-NumPy and Pandas are installed automatically; Gaussian 16 is not included and must be
+NumPy, Pandas, and SciPy are installed automatically; Gaussian 16 is not included and must be
 installed separately.
 
 Verify the installation with:
@@ -113,7 +120,7 @@ stage:
      - cubegen → OTF, PR
    * - Cube file
      - ``.cube``
-     - OTF, PR only
+     - OTF only (no PR)
 
 For ``.fchk`` and ``.cube`` input, ``-s, --skip-gaussian`` is required; conversely it
 is rejected for structure-file input. A ``.cube`` input must be a Gaussian ``cubegen``
@@ -138,6 +145,9 @@ Options
    * - ``-s, --skip-gaussian``
      - off
      - Skip the Gaussian calculation and reuse existing results.
+   * - ``--debug``
+     - off
+     - Also show ``norm_cube`` and ``norm_atomic`` in the result table.
 
 Examples
 ~~~~~~~~
@@ -153,7 +163,7 @@ Examples
    # Start from an existing Gaussian formatted checkpoint file
    ocal xxx.fchk -s
 
-   # Compute OTF and PR for a single cube file that already exists
+   # Compute the OTF for a single cube file that already exists
    ocal xxx_HOMO.cube -s
 
 The full usage manual, including the description of the generated files and

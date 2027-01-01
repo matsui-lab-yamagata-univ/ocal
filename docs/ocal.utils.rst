@@ -4,6 +4,22 @@ ocal.utils package
 Submodules
 ----------
 
+ocal.utils.ao\_evaluator module
+-------------------------------
+
+.. automodule:: ocal.utils.ao_evaluator
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+ocal.utils.atomic\_grid module
+------------------------------
+
+.. automodule:: ocal.utils.atomic_grid
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 ocal.utils.cif\_reader module
 -----------------------------
 
@@ -20,6 +36,14 @@ ocal.utils.cube\_reader module
    :show-inheritance:
    :undoc-members:
 
+ocal.utils.fchk\_reader module
+------------------------------
+
+.. automodule:: ocal.utils.fchk_reader
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 ocal.utils.gaus\_log\_reader module
 -----------------------------------
 
@@ -32,6 +56,14 @@ ocal.utils.gjf\_maker module
 ----------------------------
 
 .. automodule:: ocal.utils.gjf_maker
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+ocal.utils.participation\_ratio module
+--------------------------------------
+
+.. automodule:: ocal.utils.participation_ratio
    :members:
    :show-inheritance:
    :undoc-members:
