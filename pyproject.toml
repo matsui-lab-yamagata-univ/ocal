@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 dependencies = [
     "numpy>=2.0.2",
     "pandas>=2.3.3",
+    "scipy>=1.15.0",
 ]
 authors = [
     {name = "Tomoharu Okada"},
@@ -58,6 +59,7 @@ exclude = ["/.github"]
 dev = [
     "autodoc-pydantic>=2.2.0",
     "furo>=2025.12.19",
+    "pytest>=8.0",
     "sphinx>=7.4.7",
     "taskipy>=1.14.1",
 ]
