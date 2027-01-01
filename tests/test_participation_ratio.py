@@ -1,6 +1,7 @@
 """Tests for the fchk-based participation ratio."""
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -16,8 +17,9 @@ from ocal.ocal import (
 )
 from ocal.utils.ao_evaluator import evaluate_orbitals
 from ocal.utils.atomic_grid import iter_atomic_grid
-from ocal.utils.cube_reader import a0
+from ocal.utils.element_table import a0
 from ocal.utils.fchk_reader import FchkData, Shell, read_fchk
+from ocal.utils.orbital_tail_fraction import calc_orbital_tail_fractions
 from ocal.utils.participation_ratio import calc_participation_ratios
 
 ALPHA = 1.3
@@ -80,37 +82,6 @@ def _write_fchk(path: Path, d_type: int = 2) -> None:
         + _section("Alpha MO coefficients", mo),
         encoding="utf-8",
     )
-
-
-def _write_cube(path: Path, data: FchkData, mo_index: int) -> None:
-    """
-    Write a coarse cubegen-style MO cube.
-
-    Parameters
-    ----------
-    path : Path
-        Output path.
-    data : FchkData
-        Molecule and orbitals.
-    mo_index : int
-        1-based MO index.
-    """
-    n, step, origin = 30, 0.4, -5.8
-    axis = origin + step * np.arange(n)
-    points = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"), -1).reshape(-1, 3)
-    values = evaluate_orbitals(data, points, [mo_index])[:, 0]
-    lines = ["test", "MO", f"{-len(data.atomic_numbers)} {origin} {origin} {origin} 1"]
-    lines += [
-        " ".join([str(n), *(str(step if i == j else 0.0) for j in range(3))])
-        for i in range(3)
-    ]
-    lines += [
-        f"{z} {float(z)} {r[0]} {r[1]} {r[2]}"
-        for z, r in zip(data.atomic_numbers, data.coords_bohr)
-    ]
-    lines.append(f"1 {mo_index}")
-    lines += [f"{v:.5E}" for v in values]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 @pytest.fixture
@@ -263,7 +234,7 @@ def test_mo_index_out_of_range(fchk: Path) -> None:
 
 def test_fchk_pipeline(fchk: Path) -> None:
     """
-    OTF comes from the cubes and PR from the fchk, matched by orbital.
+    OTF, PR, and V come from the fchk alone; no cube file is read.
 
     Parameters
     ----------
@@ -272,55 +243,87 @@ def test_fchk_pipeline(fchk: Path) -> None:
     """
     data = read_fchk(fchk)
     labels = {"NLUMO": 4, "LUMO": 3, "HOMO": 2, "NHOMO": 1}
-    for label, index in labels.items():
-        _write_cube(fchk.with_name(f"co_{label}.cube"), data, index)
     results = Ocal(str(fchk)).calc_otf_pr()
     assert list(results) == list(labels)
     for label, index in labels.items():
-        (expected,) = calc_participation_ratios(data, [index])
+        (ratio,) = calc_participation_ratios(data, [index])
+        (otf,) = calc_orbital_tail_fractions(data, [index])
         metrics = results[label]
-        assert metrics.pr_ang3 == pytest.approx(expected.pr_ang3)
+        assert metrics.otf == pytest.approx(otf)
+        assert metrics.pr_ang3 == pytest.approx(ratio.pr_ang3)
         assert metrics.pr_over_volume == pytest.approx(
-            expected.pr_ang3 / metrics.vdw_volume_ang3
+            ratio.pr_ang3 / metrics.vdw_volume_ang3
         )
-        assert metrics.norm_atomic == pytest.approx(expected.norm)
-        assert metrics.norm_cube == pytest.approx(1.0, abs=0.05)
+        assert metrics.norm_atomic == pytest.approx(ratio.norm)
 
 
-def test_cube_input_reports_no_pr(
-    fchk: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("cube", [False, True])
+def test_cubegen_runs_only_with_cube_option(
+    cube: bool,
+    fchk: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    A lone cube gives OTF and V, and N/A for the PR columns.
+    Cube files are requested only with --cube, after the results are printed.
 
     Parameters
     ----------
+    cube : bool
+        Whether --cube is given.
     fchk : Path
         Test fchk.
     monkeypatch : pytest.MonkeyPatch
+        Used to set the command line and replace cubegen.
+    capsys : pytest.CaptureFixture[str]
+        Used to read the output.
+    """
+    commands: list[list[str]] = []
+
+    def fake_run(
+        command: list[str], **_: object
+    ) -> subprocess.CompletedProcess[bytes]:
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr("ocal.ocal.subprocess.run", fake_run)
+    option = ["--cube"] if cube else []
+    monkeypatch.setattr("sys.argv", ["ocal", str(fchk), "-s", *option])
+    main()
+    out = capsys.readouterr().out
+    assert " NHOMO " in out
+    expected = [f"MO={index}" for index in (4, 3, 2, 1)] if cube else []
+    assert [command[2] for command in commands] == expected
+    assert all(command[0] == "cubegen" for command in commands)
+    if cube:
+        assert out.index(" NHOMO ") < out.index("> cubegen")
+
+
+def test_cube_input_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    A cube input stops with advice to use the fchk file.
+
+    Parameters
+    ----------
+    monkeypatch : pytest.MonkeyPatch
         Used to set the command line.
     capsys : pytest.CaptureFixture[str]
-        Used to read the printed table.
+        Used to read the error message.
     """
-    cube = fchk.with_name("single.cube")
-    _write_cube(cube, read_fchk(fchk), 2)
-    monkeypatch.setattr("sys.argv", ["ocal", str(cube), "-s", "--debug"])
-    main()
-    row = next(
-        line for line in capsys.readouterr().out.splitlines() if line.startswith(" single")
-    )
-    fields = row.split()
-    assert [fields[2], fields[3], fields[6]] == ["N/A"] * 3
-    assert float(fields[4]) > 0
-    assert float(fields[5]) == pytest.approx(1.0, abs=0.05)
+    monkeypatch.setattr("sys.argv", ["ocal", "xxx_HOMO.cube", "-s"])
+    with pytest.raises(SystemExit):
+        main()
+    assert "use the .fchk file: ocal xxx.fchk -s" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("debug", [False, True])
-def test_norm_columns_only_in_debug(
+def test_norm_column_only_in_debug(
     debug: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """
-    The norm columns appear only with debug.
+    The norm column appears only with debug.
 
     Parameters
     ----------
@@ -329,17 +332,16 @@ def test_norm_columns_only_in_debug(
     capsys : pytest.CaptureFixture[str]
         Used to read the printed table.
     """
-    good = OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0009, 0.9991)
+    good = OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 0.9991)
     _print_results({"HOMO": good}, debug=debug)
     out = capsys.readouterr().out
-    assert ("norm_cube" in out) is debug
     assert ("norm_atomic" in out) is debug
     assert len({len(line) for line in out.splitlines() if line.startswith("-")}) == 1
 
 
 def test_no_warning_within_tolerance(capsys: pytest.CaptureFixture[str]) -> None:
     """
-    Norms within the tolerances, and a missing PR norm, print nothing.
+    Norms within the tolerance print nothing.
 
     Parameters
     ----------
@@ -348,8 +350,7 @@ def test_no_warning_within_tolerance(capsys: pytest.CaptureFixture[str]) -> None
     """
     _print_norm_warnings(
         {
-            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0049, 0.9991),
-            "cube": OrbitalMetrics(0.02, None, None, 280.0, 0.9951, None),
+            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 0.9991),
         }
     )
     assert capsys.readouterr().out == ""
@@ -359,7 +360,7 @@ def test_warnings_list_only_affected_orbitals(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """
-    Each warning names the affected value and only the orbitals out of range.
+    The warning lists only the orbitals out of range.
 
     Parameters
     ----------
@@ -368,41 +369,15 @@ def test_warnings_list_only_affected_orbitals(
     """
     _print_norm_warnings(
         {
-            "NLUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 0.9912, 1.0),
-            "LUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0, 1.0),
-            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0, 0.995),
-            "NHOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0066, float("nan")),
+            "NLUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0),
+            "LUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0),
+            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 0.995),
+            "NHOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, float("nan")),
         }
     )
     assert capsys.readouterr().out.splitlines() == [
-        "Warning: OTF may be inaccurate. "
-        "The standard cube grid may not be sufficient for these orbitals.",
-        "         Total probability on the cube grid (should be 1): "
-        "NLUMO 0.9912, NHOMO 1.0066",
-        "         Run ocal again. If this remains, do not change the grid; "
-        "compare this OTF with caution.",
-        "Warning: PR may be inaccurate. The fchk file may be damaged or unsupported.",
+        "Warning: OTF and PR may be inaccurate. "
+        "The fchk file may be damaged or unsupported.",
         "         Total probability on the PR grid (should be 1): HOMO 0.9950, NHOMO nan",
         "         Recreate the fchk file with formchk and run ocal again.",
-    ]
-
-
-def test_cube_input_warning_points_to_the_standard_grid(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """
-    For cube input the advice is to recompute from the fchk file.
-
-    Parameters
-    ----------
-    capsys : pytest.CaptureFixture[str]
-        Used to read the output.
-    """
-    results = {"x_HOMO": OrbitalMetrics(0.02, None, None, 280.0, 0.99, None)}
-    _print_norm_warnings(results, cube_input=True)
-    assert capsys.readouterr().out.splitlines() == [
-        "Warning: OTF may be inaccurate. "
-        "This cube may not have been made with the standard grid.",
-        "         Total probability on the cube grid (should be 1): x_HOMO 0.9900",
-        "         Recompute from the fchk file with the standard grid: ocal xxx.fchk -s",
     ]
