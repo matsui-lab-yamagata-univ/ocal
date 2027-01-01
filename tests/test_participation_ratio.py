@@ -329,7 +329,7 @@ def test_norm_columns_only_in_debug(
     capsys : pytest.CaptureFixture[str]
         Used to read the printed table.
     """
-    good = OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 1.0009, 0.9991)
+    good = OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0009, 0.9991)
     _print_results({"HOMO": good}, debug=debug)
     out = capsys.readouterr().out
     assert ("norm_cube" in out) is debug
@@ -348,7 +348,7 @@ def test_no_warning_within_tolerance(capsys: pytest.CaptureFixture[str]) -> None
     """
     _print_norm_warnings(
         {
-            "HOMO": OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 1.0049, 0.9991),
+            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0049, 0.9991),
             "cube": OrbitalMetrics(0.02, None, None, 280.0, 0.9951, None),
         }
     )
@@ -368,10 +368,10 @@ def test_warnings_list_only_affected_orbitals(
     """
     _print_norm_warnings(
         {
-            "NLUMO": OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 0.9912, 1.0),
-            "LUMO": OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 1.0, 1.0),
-            "HOMO": OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 1.0, 0.995),
-            "NHOMO": OrbitalMetrics(0.02, 0.15, 42.0, 280.0, 1.0066, float("nan")),
+            "NLUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 0.9912, 1.0),
+            "LUMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0, 1.0),
+            "HOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0, 0.995),
+            "NHOMO": OrbitalMetrics(0.02, 42.0, 0.15, 280.0, 1.0066, float("nan")),
         }
     )
     assert capsys.readouterr().out.splitlines() == [
