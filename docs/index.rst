@@ -55,13 +55,59 @@ where
   radius), and
 * :math:`V` is the volume of :math:`V_\mathrm{vdW}`.
 
-Both are integrated from the orbitals in the fchk file. For the OTF, rays are drawn from
-every atom in 2354 Lebedev directions, and points are placed only on the sections of each
-ray outside all van der Waals spheres. The PR is integrated on an atom-centered grid
-(Treutler–Ahlrichs radial grid and Lebedev angular grid), because :math:`|\psi|^4` has
-sharp peaks near the nuclei that a uniform grid does not resolve. The atoms are joined by
-Becke partitioning in both cases. The orbital is assumed to be normalized; OTF and PR are
-not renormalized.
+Both are integrated from the orbitals in the fchk file, without renormalization.
+
+OTF integration
+^^^^^^^^^^^^^^^
+
+Rays are drawn from every atom, and the sections of each ray outside all van der Waals
+spheres are found analytically. Integration points are placed only on these sections, so
+the sphere surfaces are treated exactly along each ray:
+
+.. math::
+
+   \mathrm{OTF} = \sum_g w_g \, |\psi(\mathbf{r}_g)|^2
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Item
+     - Setting
+   * - Ray directions
+     - Lebedev; 2354 per atom
+   * - Points per section
+     - 12 (Gauss–Legendre)
+   * - Outermost section
+     - Mapped with a scale of 2 Bohr; points 40 Bohr or farther from the atom are dropped
+   * - Partitioning
+     - Becke, same as for the PR
+
+PR integration
+^^^^^^^^^^^^^^
+
+The PR is integrated on an atom-centered grid, because :math:`|\psi|^4` has sharp peaks
+near the nuclei that a uniform grid does not resolve:
+
+.. math::
+
+   \mathrm{PR} = \frac{1}{\sum_g w_g \, |\psi(\mathbf{r}_g)|^4}
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Item
+     - Setting
+   * - Radial grid
+     - Treutler–Ahlrichs M4; 50 (H, He), 75 (Li–Ne), 80 (Na–Ar), 90 (K–Kr) points
+   * - Angular grid
+     - Lebedev; 302 (H–Ne) or 434 (Na–Kr) points, no pruning
+   * - Partitioning
+     - Becke, with Treutler's adjustment based on Bragg radii
+
+These settings are the same as those of PySCF's numerical integration grid
+(``level=3``, ``prune=None``).
 
 .. note::
 
