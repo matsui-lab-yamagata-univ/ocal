@@ -4,7 +4,9 @@ ocal: single-molecule orbital tail fraction (OTF) and participation ratio (PR) c
 Reports the orbital tail fraction (OTF) and the participation ratio
 ``PR(Å³)``, together with the supplementary PR per molecular volume
 ``PR(Å³) / V_vdW(Å³)``, where ``V_vdW`` is the all-atom vdW-sphere
-union volume.
+union volume. The PR is integrated on an atom-centered grid from the
+orbitals in the fchk file, while the OTF is computed from cube files, so a
+lone cube input yields the OTF but no PR.
 
 Assumes a neutral closed-shell molecule (charge/spin fixed to ``0 1``).
 Input charge/spin information in structure files is ignored.
@@ -23,12 +25,14 @@ import subprocess
 from datetime import datetime
 from pathlib import Path
 from time import time
+from typing import NamedTuple
 
 from . import __date__, __version__
-from .utils.cube_reader import CubeMetrics
-from .utils.cube_reader import calc_otf_pr as _calc_otf_pr_from_cube
+from .utils.cube_reader import calc_cube_metrics as _calc_cube_metrics
+from .utils.fchk_reader import FchkData, read_fchk
 from .utils.gaus_log_reader import check_normal_termination as _check_normal_termination
 from .utils.gjf_maker import GjfMaker
+from .utils.participation_ratio import calc_participation_ratios
 from .utils.structure_reader import read_structure
 
 print = functools.partial(print, flush=True)
@@ -41,7 +45,30 @@ _VDW_GRID_SPACING = 0.2
 _ORBITALS = ("NLUMO", "LUMO", "HOMO", "NHOMO")
 _STRUCTURE_SUFFIXES = {".gjf", ".com", ".xyz", ".mol", ".mol2", ".cif"}
 _SUPPORTED_SUFFIXES = _STRUCTURE_SUFFIXES | {".fchk", ".cube"}
-_TABLE_RULE = "-" * 83
+# Deviations of the total probability from 1 above which a warning is printed.
+# Even a proper cubegen -3 grid deviates by up to ~0.003 when heavy atoms such
+# as Se are present, so the cube tolerance must stay above that.
+_CUBE_NORM_TOLERANCE = 0.005
+_ATOMIC_NORM_TOLERANCE = 0.001
+
+
+class OrbitalMetrics(NamedTuple):
+    """OTF, PR, and related results for one orbital."""
+
+    #: Orbital tail fraction.
+    otf: float
+    #: Participation ratio in Å³, or ``None`` for cube input.
+    pr_ang3: float | None
+    #: Participation ratio divided by the vdW union volume (dimensionless),
+    #: or ``None`` for cube input.
+    pr_over_volume: float | None
+    #: vdW union volume of the molecule in Å³.
+    vdw_volume_ang3: float
+    #: Sum of the normalized density over the cube grid (should be ~1).
+    norm_cube: float
+    #: Norm of the orbital on the PR grid (should be ~1), or ``None`` for
+    #: cube input.
+    norm_atomic: float | None
 
 
 def main() -> None:
@@ -50,9 +77,10 @@ def main() -> None:
     """
     parser, args = parse_args()
 
-    print("----------------------------------------")
-    print(f" ocal {__version__} ({__date__}) by Matsui Lab. ")
-    print("----------------------------------------")
+    title = f" ocal {__version__} ({__date__}) by Matsui Lab. "
+    print("-" * len(title))
+    print(title)
+    print("-" * len(title))
     print()
 
     suffix = Path(args.file).suffix.lower()
@@ -96,23 +124,126 @@ def main() -> None:
         results = ocal.calc_otf_pr()
 
     print()
-    print(_TABLE_RULE)
-    print(
-        f" {'orbital':<10} {'OTF':>14} {'PR/V':>14} {'PR(Å³)':>12} "
-        f"{'V(Å³)':>12} {'density_sum':>14} "
-    )
-    print(_TABLE_RULE)
-    for label, m in results.items():
-        print(
-            f" {label:<10} {m.otf:>14.10f} {m.pr_over_volume:>14.10f} "
-            f"{m.pr_ang3:>12.6f} {m.vdw_volume_ang3:>12.6f} "
-            f"{m.density_sum:>14.10f} "
-        )
-    print(_TABLE_RULE)
+    _print_results(results, debug=args.debug)
+    _print_norm_warnings(results, cube_input=ocal.suffix == ".cube")
     print()
 
     Ocal.print_timestamp()
     _print_elapsed(time() - start_time)
+
+
+def _print_results(results: dict[str, OrbitalMetrics], debug: bool = False) -> None:
+    """
+    Print the result table.
+
+    Parameters
+    ----------
+    results : dict[str, OrbitalMetrics]
+        Mapping of orbital label to its metrics.
+    debug : bool
+        If ``True``, add the ``norm_cube`` and ``norm_atomic`` columns.
+    """
+    header = (
+        f" {'orbital':<10} {'OTF':>14} {'PR(Å³)':>12} {'PR/V':>14} {'V(Å³)':>12}"
+    )
+    if debug:
+        header += f" {'norm_cube':>14} {'norm_atomic':>14}"
+    rule = "-" * (len(header) + 1)
+
+    print(rule)
+    print(header)
+    print(rule)
+    for label, m in results.items():
+        row = (
+            f" {label:<10} {m.otf:>14.10f} "
+            f"{_format_optional(m.pr_ang3, 12, 6)} "
+            f"{_format_optional(m.pr_over_volume, 14, 10)} {m.vdw_volume_ang3:>12.6f}"
+        )
+        if debug:
+            row += f" {m.norm_cube:>14.10f} {_format_optional(m.norm_atomic, 14, 10)}"
+        print(row)
+    print(rule)
+
+
+def _print_norm_warnings(
+    results: dict[str, OrbitalMetrics], cube_input: bool = False
+) -> None:
+    """
+    Warn about orbitals whose total probability is not close to 1.
+
+    The advice never suggests changing the grid, because OTF values are
+    comparable only when they are computed with the same grid setting.
+
+    Parameters
+    ----------
+    results : dict[str, OrbitalMetrics]
+        Mapping of orbital label to its metrics.
+    cube_input : bool
+        ``True`` if the cube file was given by the user rather than
+        generated by ocal with the standard grid.
+    """
+    # "not (... <= tolerance)" also catches NaN.
+    cube = [
+        f"{label} {m.norm_cube:.4f}"
+        for label, m in results.items()
+        if not abs(m.norm_cube - 1.0) <= _CUBE_NORM_TOLERANCE
+    ]
+    atomic = [
+        f"{label} {m.norm_atomic:.4f}"
+        for label, m in results.items()
+        if m.norm_atomic is not None
+        and not abs(m.norm_atomic - 1.0) <= _ATOMIC_NORM_TOLERANCE
+    ]
+    if cube:
+        if cube_input:
+            cause = "This cube may not have been made with the standard grid."
+            advice = (
+                "Recompute from the fchk file with the standard grid: "
+                "ocal xxx.fchk -s"
+            )
+        else:
+            cause = "The standard cube grid may not be sufficient for these orbitals."
+            advice = (
+                "Run ocal again. If this remains, do not change the grid; "
+                "compare this OTF with caution."
+            )
+        print(f"Warning: OTF may be inaccurate. {cause}")
+        print(
+            "         Total probability on the cube grid (should be 1): "
+            + ", ".join(cube)
+        )
+        print(f"         {advice}")
+    if atomic:
+        print(
+            "Warning: PR may be inaccurate. "
+            "The fchk file may be damaged or unsupported."
+        )
+        print(
+            "         Total probability on the PR grid (should be 1): "
+            + ", ".join(atomic)
+        )
+        print("         Recreate the fchk file with formchk and run ocal again.")
+
+
+def _format_optional(value: float | None, width: int, digits: int) -> str:
+    """
+    Format a table value, or ``N/A`` when it is not available.
+
+    Parameters
+    ----------
+    value : float | None
+        Value to format.
+    width : int
+        Field width.
+    digits : int
+        Number of decimal places.
+
+    Returns
+    -------
+    str
+        Right-aligned text of the given width.
+    """
+    return f"{'N/A':>{width}}" if value is None else f"{value:>{width}.{digits}f}"
 
 
 def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
@@ -137,7 +268,8 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         help=(
             "input file (.gjf/.com/.xyz/.mol/.mol2/.cif/.fchk/.cube); "
             ".cube must be a Gaussian cubegen MO cube with a Bohr-unit, "
-            "orthogonal grid; Å-unit and non-orthogonal grids are rejected"
+            "orthogonal grid; Å-unit and non-orthogonal grids are rejected. "
+            "PR is not available for .cube input"
         ),
         type=str,
     )
@@ -154,6 +286,11 @@ def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
         help="skip Gaussian calculation (required when input is .fchk or .cube)",
     )
 
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="also show norm_cube and norm_atomic in the result table",
+    )
     args = parser.parse_args()
     return parser, args
 
@@ -241,30 +378,22 @@ def _find_gaussian_log(base_path: Path) -> Path | None:
     return None
 
 
-def _read_alpha_electrons(fchk_path: Path) -> int:
+def _frontier_mo_indices(data: FchkData) -> dict[str, int]:
     """
-    Read the number of alpha electrons from a formatted checkpoint file.
+    Return the 1-based MO indices of the four frontier orbitals.
 
     Parameters
     ----------
-    fchk_path : Path
-        Path to a ``.fchk`` file.
+    data : FchkData
+        Parsed fchk data.
 
     Returns
     -------
-    int
-        Number of alpha electrons (``na``).
-
-    Raises
-    ------
-    ValueError
-        If the field is not found.
+    dict[str, int]
+        Mapping of orbital label to MO index, in the order of ``_ORBITALS``.
     """
-    with fchk_path.open(encoding="utf-8") as fh:
-        for line in fh:
-            if line.startswith("Number of alpha electrons"):
-                return int(line.split()[-1])
-    raise ValueError(f"{fchk_path}: 'Number of alpha electrons' not found")
+    na = data.n_alpha
+    return dict(zip(_ORBITALS, (na + 2, na + 1, na, na - 1)))
 
 
 class Ocal:
@@ -467,6 +596,19 @@ class Ocal:
             )
         print(f"Created: {self.work_base}.fchk")
 
+    def _fchk_path(self) -> Path:
+        """
+        Return the fchk file holding the orbitals of this job.
+
+        Returns
+        -------
+        Path
+            The input file for ``.fchk`` input, else the generated fchk.
+        """
+        if self.suffix == ".fchk":
+            return self.file
+        return Path(f"{self.work_base}.fchk")
+
     def create_cube(self) -> None:
         """
         Generate NLUMO/LUMO/HOMO/NHOMO cube files with cubegen.
@@ -476,21 +618,15 @@ class Ocal:
 
         Raises
         ------
+        ValueError
+            If the fchk cannot be used for the PR calculation.
         RuntimeError
             If cubegen fails for any orbital.
         """
-        if self.suffix == ".fchk":
-            fchk_src = self.file
-        else:
-            fchk_src = Path(f"{self.work_base}.fchk")
-
-        na = _read_alpha_electrons(fchk_src)
-        mo_indices = {
-            "NLUMO": na + 2,
-            "LUMO": na + 1,
-            "HOMO": na,
-            "NHOMO": na - 1,
-        }
+        fchk_src = self._fchk_path()
+        # Parsing the whole fchk here reports an unsupported basis set
+        # before any cube file is generated.
+        mo_indices = _frontier_mo_indices(read_fchk(fchk_src))
 
         work_dir = self.work_base.parent
         fchk_name = fchk_src.name
@@ -523,35 +659,55 @@ class Ocal:
                 )
             print(f"Created: {self.work_base}_{orb}.cube")
 
-    def calc_otf_pr(self) -> dict[str, CubeMetrics]:
+    def calc_otf_pr(self) -> dict[str, OrbitalMetrics]:
         """
-        Compute OTF, PR, and related quantities for the target cube file(s).
+        Compute OTF, PR, and related quantities for the target orbital(s).
+
+        The OTF comes from the cube files and the PR from the fchk file. For
+        cube input there is no fchk, so the PR fields are ``None``.
 
         For the four-orbital path, the vdW union volume from the first
         orbital is reused for the remaining three (same molecule).
 
         Returns
         -------
-        dict[str, CubeMetrics]
+        dict[str, OrbitalMetrics]
             Mapping of orbital label (or cube stem) to its metrics.
         """
-        results: dict[str, CubeMetrics] = {}
+        results: dict[str, OrbitalMetrics] = {}
         if self.suffix == ".cube":
-            results[self.file.stem] = _calc_otf_pr_from_cube(
-                self.file, spacing=_VDW_GRID_SPACING
+            cube = _calc_cube_metrics(self.file, spacing=_VDW_GRID_SPACING)
+            results[self.file.stem] = OrbitalMetrics(
+                otf=cube.otf,
+                pr_ang3=None,
+                pr_over_volume=None,
+                vdw_volume_ang3=cube.vdw_volume_ang3,
+                norm_cube=cube.density_sum,
+                norm_atomic=None,
             )
             return results
 
+        data = read_fchk(self._fchk_path())
+        mo_indices = _frontier_mo_indices(data)
+        ratios = calc_participation_ratios(data, list(mo_indices.values()))
+
         shared_volume: float | None = None
-        for orb in _ORBITALS:
+        for orb, ratio in zip(mo_indices, ratios):
             cube_path = Path(f"{self.work_base}_{orb}.cube")
-            metrics = _calc_otf_pr_from_cube(
+            cube = _calc_cube_metrics(
                 cube_path,
                 spacing=_VDW_GRID_SPACING,
                 vdw_volume_ang3=shared_volume,
             )
-            shared_volume = metrics.vdw_volume_ang3
-            results[orb] = metrics
+            shared_volume = cube.vdw_volume_ang3
+            results[orb] = OrbitalMetrics(
+                otf=cube.otf,
+                pr_ang3=ratio.pr_ang3,
+                pr_over_volume=ratio.pr_ang3 / cube.vdw_volume_ang3,
+                vdw_volume_ang3=cube.vdw_volume_ang3,
+                norm_cube=cube.density_sum,
+                norm_atomic=ratio.norm,
+            )
         return results
 
 

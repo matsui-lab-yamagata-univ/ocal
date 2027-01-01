@@ -1,13 +1,13 @@
 """
-Cube file reader and orbital metrics calculator.
+Cube file reader and orbital tail fraction (OTF) calculator.
 
-Computes the orbital tail fraction (OTF) and the participation ratio (PR),
-together with the supplementary PR per molecular volume (PR/V), from
-Gaussian cubegen MO cube files.
+Computes the OTF and the vdW union volume from Gaussian cubegen MO cube
+files. The participation ratio is not computed from cube files; see
+``participation_ratio``.
 
 Only cubes with a Bohr-unit (all-positive voxel counts), orthogonal grid
 are supported. Å-unit and non-orthogonal grids are rejected when the cube
-is read, so neither OTF nor PR is computed for them.
+is read.
 """
 from __future__ import annotations
 
@@ -108,14 +108,10 @@ class CubeData(NamedTuple):
 
 
 class CubeMetrics(NamedTuple):
-    """OTF, PR, and related results for one cube file."""
+    """OTF and related results for one cube file."""
 
     #: Orbital tail fraction.
     otf: float
-    #: Participation ratio divided by the vdW union volume (dimensionless).
-    pr_over_volume: float
-    #: Participation ratio in Å³.
-    pr_ang3: float
     #: vdW union volume of the molecule in Å³.
     vdw_volume_ang3: float
     #: Sum of the normalized density over the whole grid (should be ~1).
@@ -455,71 +451,6 @@ def _otf_from_data(data: CubeData) -> float:
     return float(np.sum(data.norm_voxel_val[distance_matrix >= 0]))
 
 
-def _pr_from_data(
-    data: CubeData,
-    cube_path: Path,
-    spacing: float,
-    vdw_volume_ang3: float | None,
-) -> tuple[float, float, float]:
-    """
-    Compute PR/V, PR, and vdW volume from parsed cube data.
-
-    Assumes a normalized orbital (``Σ p_i = 1``), so that
-    ``pr_ang3 = dV_ang3 / Σ p_i²``. No renormalization is applied.
-
-    Parameters
-    ----------
-    data : CubeData
-        Parsed cube data.
-    cube_path : Path
-        Cube file path, used in error messages.
-    spacing : float
-        Grid spacing in Å for the vdW union volume.
-    vdw_volume_ang3 : float | None
-        Optional precomputed vdW union volume in Å³.
-
-    Returns
-    -------
-    tuple[float, float, float]
-        ``(pr_over_volume, pr_ang3, vdw_volume_ang3)``.
-
-    Raises
-    ------
-    ValueError
-        If ``Σ p_i²`` is non-positive, a provided volume is invalid, or a
-        result is non-finite / non-positive.
-    """
-    denom = float(np.sum(data.norm_voxel_val**2))
-    if not (denom > 0.0):
-        raise ValueError(f"{cube_path}: Σ p_i² must be > 0, got {denom}")
-    pr_ang3 = data.voxel_volume_ang3 / denom
-
-    if vdw_volume_ang3 is not None:
-        if not (math.isfinite(vdw_volume_ang3) and vdw_volume_ang3 > 0.0):
-            raise ValueError(
-                f"{cube_path}: vdw_volume_ang3 must be finite and > 0, "
-                f"got {vdw_volume_ang3}"
-            )
-        volume = float(vdw_volume_ang3)
-    else:
-        volume = calc_vdw_union_volume(
-            data.single_coords, data.single_VDWrad, spacing=spacing
-        )
-
-    pr_over_volume = pr_ang3 / volume
-
-    if not (math.isfinite(pr_ang3) and pr_ang3 > 0.0):
-        raise ValueError(
-            f"{cube_path}: pr_ang3 must be finite and > 0, got {pr_ang3}"
-        )
-    if not (math.isfinite(pr_over_volume) and pr_over_volume > 0.0):
-        raise ValueError(
-            f"{cube_path}: pr_over_volume must be finite and > 0, "
-            f"got {pr_over_volume}"
-        )
-    return pr_over_volume, pr_ang3, volume
-
-
 def _check_density_sum(density_sum: float, cube_path: Path) -> None:
     """
     Validate that the density sum is finite.
@@ -570,13 +501,13 @@ def calc_otf(cube_path: Path) -> tuple[float, float]:
     return _otf_from_data(data), density_sum
 
 
-def calc_pr(
+def calc_cube_metrics(
     cube_path: Path,
     spacing: float = 0.2,
     vdw_volume_ang3: float | None = None,
-) -> tuple[float, float, float, float]:
+) -> CubeMetrics:
     """
-    Compute normalized participation ratio and related quantities.
+    Compute the OTF and the vdW union volume for a cube file.
 
     Parameters
     ----------
@@ -590,47 +521,8 @@ def calc_pr(
 
     Returns
     -------
-    tuple[float, float, float, float]
-        ``(pr_over_volume, pr_ang3, vdw_volume_ang3, density_sum)``.
-
-    Raises
-    ------
-    ValueError
-        If the cube is invalid or unsupported, or a result is invalid.
-    """
-    data = read_cube(cube_path, with_coords=False)
-    density_sum = float(np.sum(data.norm_voxel_val))
-    _check_density_sum(density_sum, cube_path)
-    pr_over_volume, pr_ang3, volume = _pr_from_data(
-        data, cube_path, spacing, vdw_volume_ang3
-    )
-    return pr_over_volume, pr_ang3, volume, density_sum
-
-
-def calc_otf_pr(
-    cube_path: Path,
-    spacing: float = 0.2,
-    vdw_volume_ang3: float | None = None,
-) -> CubeMetrics:
-    """
-    Compute OTF and PR for a cube file, reading it only once.
-
-    The cube grid is validated before either metric is computed, so an
-    unsupported cube yields neither value.
-
-    Parameters
-    ----------
-    cube_path : Path
-        Path to a Gaussian MO cube file (Bohr-unit, orthogonal grid).
-    spacing : float
-        Grid spacing in Å for the vdW union volume (default 0.2).
-    vdw_volume_ang3 : float | None
-        Optional precomputed molecular vdW union volume in Å³.
-
-    Returns
-    -------
     CubeMetrics
-        OTF, PR/V, PR, vdW volume, and density sum.
+        OTF, vdW volume, and density sum.
 
     Raises
     ------
@@ -640,14 +532,19 @@ def calc_otf_pr(
     data = read_cube(cube_path, with_coords=True)
     density_sum = float(np.sum(data.norm_voxel_val))
     _check_density_sum(density_sum, cube_path)
-    otf = _otf_from_data(data)
-    pr_over_volume, pr_ang3, volume = _pr_from_data(
-        data, cube_path, spacing, vdw_volume_ang3
-    )
+    if vdw_volume_ang3 is None:
+        volume = calc_vdw_union_volume(
+            data.single_coords, data.single_VDWrad, spacing=spacing
+        )
+    elif math.isfinite(vdw_volume_ang3) and vdw_volume_ang3 > 0.0:
+        volume = float(vdw_volume_ang3)
+    else:
+        raise ValueError(
+            f"{cube_path}: vdw_volume_ang3 must be finite and > 0, "
+            f"got {vdw_volume_ang3}"
+        )
     return CubeMetrics(
-        otf=otf,
-        pr_over_volume=pr_over_volume,
-        pr_ang3=pr_ang3,
+        otf=_otf_from_data(data),
         vdw_volume_ang3=volume,
         density_sum=density_sum,
     )
