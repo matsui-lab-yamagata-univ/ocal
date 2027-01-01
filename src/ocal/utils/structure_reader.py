@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .cif_reader import CifReader
-from .cube_reader import load_element_tables
+from .element_table import load_element_tables
 
 print = functools.partial(print, flush=True)
 

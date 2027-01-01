@@ -9,7 +9,7 @@ import numpy as np
 
 from .ao_evaluator import evaluate_orbitals
 from .atomic_grid import iter_atomic_grid
-from .cube_reader import a0
+from .element_table import a0
 from .fchk_reader import FchkData
 
 

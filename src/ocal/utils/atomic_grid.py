@@ -44,7 +44,7 @@ _RADIAL_SCALES = (
 )
 
 #: Points handled at once; small enough for the work arrays to stay in cache.
-_CHUNK = 2000
+CHUNK = 2000
 
 
 def _radial_grid(n: int, xi: float) -> tuple[np.ndarray, np.ndarray]:
@@ -73,7 +73,43 @@ def _radial_grid(n: int, xi: float) -> tuple[np.ndarray, np.ndarray]:
     return r, dr * r**2
 
 
-def _becke_weights(
+def sqrt_bragg_radii(
+    atomic_numbers: np.ndarray, coords_bohr: np.ndarray
+) -> np.ndarray:
+    """
+    Check the molecule and return the radii used by ``becke_weights``.
+
+    Parameters
+    ----------
+    atomic_numbers : np.ndarray
+        Atomic numbers, shape ``(n_atoms,)``.
+    coords_bohr : np.ndarray
+        Atomic coordinates in Bohr, shape ``(n_atoms, 3)``.
+
+    Returns
+    -------
+    np.ndarray
+        Square roots of the Bragg radii, shape ``(n_atoms,)``.
+
+    Raises
+    ------
+    ValueError
+        If an element is outside H–Kr or two atoms share the same position.
+    """
+    numbers = [int(z) for z in atomic_numbers]
+    for z in numbers:
+        if not 1 <= z <= len(_BRAGG_RADII):
+            raise ValueError(
+                f"no integration grid for atomic number {z}; "
+                f"only 1–{len(_BRAGG_RADII)} (H–Kr) are supported"
+            )
+    for i in range(1, len(numbers)):
+        if np.any(np.linalg.norm(coords_bohr[:i] - coords_bohr[i], axis=1) < 1e-6):
+            raise ValueError("two atoms share the same position")
+    return np.sqrt([_BRAGG_RADII[z - 1] for z in numbers])
+
+
+def becke_weights(
     points: np.ndarray, coords: np.ndarray, sqrt_radii: np.ndarray, owner: int
 ) -> np.ndarray:
     """
@@ -137,25 +173,15 @@ def iter_atomic_grid(
     ValueError
         If an element is outside H–Kr or two atoms share the same position.
     """
-    numbers = [int(z) for z in atomic_numbers]
-    for z in numbers:
-        if not 1 <= z <= len(_BRAGG_RADII):
-            raise ValueError(
-                f"no integration grid for atomic number {z}; "
-                f"only 1–{len(_BRAGG_RADII)} (H–Kr) are supported"
-            )
-    for i in range(1, len(numbers)):
-        if np.any(np.linalg.norm(coords_bohr[:i] - coords_bohr[i], axis=1) < 1e-6):
-            raise ValueError("two atoms share the same position")
-    sqrt_radii = np.sqrt([_BRAGG_RADII[z - 1] for z in numbers])
+    sqrt_radii = sqrt_bragg_radii(atomic_numbers, coords_bohr)
 
-    for owner, z in enumerate(numbers):
+    for owner, z in enumerate(atomic_numbers.tolist()):
         _, n_radial, degree = next(row for row in _PERIOD_GRIDS if z <= row[0])
         r, radial_weights = _radial_grid(n_radial, _RADIAL_SCALES[z - 1])
         directions, angular_weights = lebedev_rule(degree)
         points = (r[:, None, None] * directions.T).reshape(-1, 3) + coords_bohr[owner]
         weights = np.outer(radial_weights, angular_weights).ravel()
-        for start in range(0, len(points), _CHUNK):
-            chunk = points[start : start + _CHUNK]
-            share = _becke_weights(chunk, coords_bohr, sqrt_radii, owner)
-            yield chunk, weights[start : start + _CHUNK] * share
+        for start in range(0, len(points), CHUNK):
+            chunk = points[start : start + CHUNK]
+            share = becke_weights(chunk, coords_bohr, sqrt_radii, owner)
+            yield chunk, weights[start : start + CHUNK] * share
