@@ -66,7 +66,7 @@ The following is required:
 * The functional and basis set are fixed to **B3LYP/6-31G(d,p)** so that OTF and PR values remain comparable with previously published results. This is not exposed as a command-line option.
 * The molecular volume `V` used for PR/V is always integrated on a cubic grid with a fixed spacing of **0.2 Å**, so that PR/V values remain comparable as well. This is not exposed as a command-line option either.
 * The supported elements are **H–Ca and Ga–Kr**. Sc–Zn are currently not supported, because 6-31G(d,p) includes f functions for these elements and validation on molecules with f functions is insufficient. The PR calculation handles only s, p, and Cartesian (6-component) d functions. An `.fchk` file with other basis functions or elements is rejected.
-* PR and PR/V values differ from those of version 0.3.0 and earlier, which integrated the PR on the cube grid. The difference depends on the orbital and can reach several percent for molecules containing S or Se. OTF and `V` are unchanged from 0.3.0.
+* PR and PR/V values differ from those of version 0.3.0 and earlier, which integrated the PR on the cube grid. The difference depends on the orbital and the version: for molecules containing S or Se, a difference of about 3% was found for 0.3.0, and differences can exceed 20% for 0.2.1, which used `cubegen -2`. OTF and `V` are unchanged from 0.3.0.
 * Structure-file inputs are always geometry-optimized with `Opt=Tight` before the cube files are generated.
 
 # Installation
